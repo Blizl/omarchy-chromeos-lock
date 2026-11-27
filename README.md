@@ -1,0 +1,68 @@
+# ChromeOS Style Lock Screen for Omarchy
+
+A lock screen for [Omarchy](https://omarchy.org) modeled on ChromeOS.
+
+![Ambient mode: clock, weather and date at the bottom left, shut down and battery at the bottom right](screenshots/ambient.jpg)
+
+![Active mode: blurred wallpaper with the avatar and password field](screenshots/active.jpg)
+
+It has two modes:
+
+- **Ambient** (when nobody is using the machine): sharp wallpaper, a large clock with the current weather and date at the bottom left, the playing track at the top right, and a shut down button with the battery level at the bottom right.
+- **Active** (after you move the mouse or press a key): the wallpaper blurs and dims, and your avatar, name and a pill-shaped password field fade in. After 20 seconds with no activity and an empty field it returns to ambient.
+
+It also:
+
+- Shows `~/.face` as a round avatar, or an initial in the theme's accent color when there is no photo.
+- Keeps the screen lit while locked on AC power and blanks it only on battery. This can be turned off.
+- Types the digit printed on a numpad key even when the lock surface misses the Num Lock state (see [omacom/omarchy#7162](https://github.com/omacom/omarchy/issues/7162)).
+- Follows the language picked in Omarchy under Setup > Language, with English as the fallback.
+
+Password and fingerprint authentication are Omarchy's own: the plugin is derived from Omarchy's built-in `omarchy.lock` and keeps its PAM flows unchanged.
+
+## Install
+
+```bash
+omarchy plugin add https://github.com/ivancorrea/omarchy-chromeos-lock.git --enable
+omarchy plugin disable omarchy.lock
+```
+
+Only one lock screen can be active, so the built-in one has to be disabled. To go back to it:
+
+```bash
+omarchy plugin disable ivancorrea.chromeos-lock
+omarchy plugin enable omarchy.lock
+```
+
+Preview it without locking with `omarchy-shell lock preview`. Click to close the preview.
+
+To set your photo, save a square image as `~/.face`.
+
+## Options
+
+Options go on the plugin's entry in the `plugins` list of `~/.config/omarchy/shell.json`. They apply as soon as the file is saved.
+
+```json
+{ "id": "ivancorrea.chromeos-lock", "weather": true, "keepScreenOnAC": true }
+```
+
+| Option | Default | What it does |
+|---|---|---|
+| `weather` | `true` | Shows the current temperature and conditions next to the clock. |
+| `keepScreenOnAC` | `true` | Keeps the locked screen lit on AC power. Set it to `false` to blank the screen a few seconds after locking, as Omarchy does by default. |
+
+### Weather and network access
+
+With `weather` on, the lock screen fetches the current conditions from [Open-Meteo](https://open-meteo.com) when it locks and every 15 minutes while it is locked. It uses the location set in Omarchy's weather widget, read from `~/.local/state/omarchy/settings/weather.json`. Requests go to `https://api.open-meteo.com` over HTTPS with a 5 second timeout and a 64 KB response limit, and send only the latitude and longitude. Set `"weather": false` to turn this off. Nothing is fetched when no location is configured.
+
+## Translations
+
+Strings live in `i18n/<language>.json`, one file per Omarchy language code (`en.json`, `pt-BR.json`, ...). English, Brazilian Portuguese and European Portuguese are included. Pull requests adding languages are welcome: copy `i18n/en.json` and translate the values. `dateFormat` uses Qt date format patterns.
+
+## Keeping up with Omarchy
+
+The authentication code comes from Omarchy's built-in lock screen. When Omarchy fixes something in `shell/plugins/lock/`, this plugin is updated to match. Please open an issue if the lock screen misbehaves after an Omarchy update.
+
+## License
+
+MIT. See [LICENSE](LICENSE). Derived from the lock screen in [Omarchy](https://github.com/omacom/omarchy), copyright David Heinemeier Hansson.
