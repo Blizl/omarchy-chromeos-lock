@@ -57,7 +57,7 @@ With `weather` on, the lock screen fetches the current conditions from [Open-Met
 
 ## Translations
 
-Strings live in `i18n/<language>.json`, one file per Omarchy language code (`en.json`, `pt-BR.json`, ...). English, Brazilian Portuguese and European Portuguese are included. Pull requests adding languages are welcome: copy `i18n/en.json` and translate the values. `dateFormat` uses Qt date format patterns.
+Strings live in `i18n/<language>.json`, one file per Omarchy language code (`en.json`, `pt-BR.json`, ...). English, Spanish, Brazilian Portuguese and European Portuguese are included. Pull requests adding languages are welcome: copy `i18n/en.json` and translate the values. `dateFormat` uses Qt date format patterns.
 
 ## Keeping up with Omarchy
 
