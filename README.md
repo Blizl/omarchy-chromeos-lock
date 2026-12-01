@@ -2,9 +2,9 @@
 
 A lock screen for [Omarchy](https://omarchy.org) modeled on ChromeOS.
 
-![Ambient mode: clock, weather and date at the bottom left, shut down and battery at the bottom right](screenshots/ambient.jpg)
+![Ambient mode: clock, weather and date at the bottom left, shut down and battery at the bottom right](screenshots/ambient-en.jpg)
 
-![Active mode: blurred wallpaper with the avatar and password field](screenshots/active.jpg)
+![Active mode: blurred wallpaper with the avatar and password field](screenshots/active-en.jpg)
 
 It has two modes:
 
