@@ -24,15 +24,15 @@ Password and fingerprint authentication are Omarchy's own: the plugin is derived
 
 ```bash
 omarchy plugin add https://github.com/ivancorrea/omarchy-chromeos-lock.git --enable
-omarchy plugin disable omarchy.lock
 ```
 
-Only one lock screen can be active, so the built-in one has to be disabled. To go back to it:
+The manifest declares the plugin as a replacement for Omarchy's built-in lock (`"clonedFrom": "omarchy.lock"`), the same way `omarchy plugin clone` marks a clone. Enabling it turns off `omarchy.lock`. The shell then runs it as the lock's authentication service and routes the `lock` commands to it. To go back to the built-in lock screen:
 
 ```bash
 omarchy plugin disable ivancorrea.chromeos-lock
-omarchy plugin enable omarchy.lock
 ```
+
+Disabling or removing the plugin turns `omarchy.lock` back on.
 
 Preview it without locking with `omarchy-shell lock preview`. Click to close the preview.
 
