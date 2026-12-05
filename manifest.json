@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "ivancorrea.chromeos-lock",
   "name": "ChromeOS Style Lock Screen",
-  "version": "1.0.2",
+  "version": "1.0.3",
   "author": "Ivan Correa",
   "license": "MIT",
   "description": "ChromeOS-style lock screen: ambient clock, weather and now playing; avatar and password appear on mouse or key activity.",

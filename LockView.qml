@@ -604,9 +604,24 @@ Item {
 
             onAccepted: root.submitCurrent()
 
+            // Middle-click pastes the primary selection; swallow it.
+            MouseArea {
+              anchors.fill: parent
+              acceptedButtons: Qt.MiddleButton
+              onPressed: function(mouse) { mouse.accepted = true }
+            }
+
             Keys.onPressed: function(event) {
               root.noteActivity()
               if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
+                event.accepted = true
+                return
+              }
+              // No paste: Qt would read the whole clipboard on the UI thread
+              // before applying any length limit. Ctrl+V, Shift+Insert and the
+              // Paste key all match StandardKey.Paste.
+              if (event.matches(StandardKey.Paste)
+                  || (event.key === Qt.Key_Insert && (event.modifiers & Qt.ShiftModifier))) {
                 event.accepted = true
                 return
               }
