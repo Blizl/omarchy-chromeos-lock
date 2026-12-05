@@ -53,7 +53,11 @@ Options go on the plugin's entry in the `plugins` list of `~/.config/omarchy/she
 
 ### Weather and network access
 
-With `weather` on, the lock screen fetches the current conditions from [Open-Meteo](https://open-meteo.com) when it locks and every 15 minutes while it is locked. It uses the location set in Omarchy's weather widget, read from `~/.local/state/omarchy/settings/weather.json`. Requests go to `https://api.open-meteo.com` over HTTPS with a 5 second timeout and a 64 KB response limit, and send only the latitude and longitude. Set `"weather": false` to turn this off. Nothing is fetched when no location is configured.
+With `weather` on, the lock screen fetches the current conditions from [Open-Meteo](https://open-meteo.com) when it locks and every 15 minutes while it is locked. The preview (`omarchy-shell lock preview`) never fetches.
+
+- **Location:** the one set in Omarchy's weather widget. Right before each fetch, the lock reads at most 4 KiB of `~/.local/state/omarchy/settings/weather.json`; a larger file is ignored. Nothing is fetched when no location is configured.
+- **Request:** to `https://api.open-meteo.com` over HTTPS with a 5 second timeout and a 64 KB response limit. It sends only the latitude and longitude.
+- **Opting out:** set `"weather": false`. The setting is read from `shell.json` before any request, so weather stays off until it has loaded. With weather off, the lock neither reads `weather.json` nor makes requests.
 
 ## Translations
 

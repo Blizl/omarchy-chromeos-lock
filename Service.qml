@@ -23,7 +23,10 @@ Item {
   //   { "id": "ivancorrea.chromeos-lock", "weather": true, "keepScreenOnAC": true }
   readonly property string pluginId: "ivancorrea.chromeos-lock"
   property var pluginSettings: ({})
-  readonly property bool weatherEnabled: pluginSettings.weather !== false
+  // Weather stays off until shell.json has been read, so a saved
+  // "weather": false is in effect before any request can be made.
+  property bool pluginSettingsLoaded: false
+  readonly property bool weatherEnabled: pluginSettingsLoaded && pluginSettings.weather !== false
   readonly property bool keepScreenOnAC: pluginSettings.keepScreenOnAC !== false
 
   function readPluginSettings(raw) {
@@ -38,6 +41,7 @@ Item {
       return
     }
     pluginSettings = next
+    pluginSettingsLoaded = true
   }
 
   FileView {
@@ -51,6 +55,7 @@ Item {
   property bool lockRequested: false
   property bool pendingSessionLock: false
   property bool authenticatingPassword: false
+  property bool passwordAttemptSettled: true
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
@@ -394,9 +399,10 @@ Item {
     pendingPassword = password
     failureMessage = ""
     authenticatingPassword = true
+    passwordAttemptSettled = false
 
     if (!passwordPam.start()) {
-      handlePasswordFailure()
+      settlePasswordAttempt(false)
       return
     }
 
@@ -406,6 +412,19 @@ Item {
   function respondToPasswordPrompt() {
     if (!authenticatingPassword || !passwordPam.active || !passwordPam.responseRequired) return
     passwordPam.respond(pendingPassword)
+  }
+
+  // PAM can report one failed attempt through both onError and onCompleted.
+  // Only the first report for an attempt counts.
+  function settlePasswordAttempt(success) {
+    if (passwordAttemptSettled) return
+    passwordAttemptSettled = true
+    authenticatingPassword = false
+    pendingPassword = ""
+
+    if (!lockRequested) return
+    if (success) finishUnlock()
+    else handlePasswordFailure()
   }
 
   function handlePasswordFailure() {
@@ -583,7 +602,8 @@ Item {
       videoPosterPath: root.videoPosterPath
       backgroundVersion: root.backgroundVersion
       userName: root.userName
-      weatherEnabled: root.weatherEnabled
+      // The preview stays local: it never fetches weather.
+      weatherEnabled: false
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
       authenticatingPassword: false
@@ -610,16 +630,11 @@ Item {
     onPamMessage: root.respondToPasswordPrompt()
 
     onCompleted: function(result) {
-      root.authenticatingPassword = false
-      root.pendingPassword = ""
-
-      if (!root.lockRequested) return
-      if (result === PamResult.Success) root.finishUnlock()
-      else root.handlePasswordFailure()
+      root.settlePasswordAttempt(result === PamResult.Success)
     }
 
     onError: function(error) {
-      root.handlePasswordFailure()
+      root.settlePasswordAttempt(false)
     }
   }
 

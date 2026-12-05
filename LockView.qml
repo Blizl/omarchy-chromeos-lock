@@ -196,7 +196,24 @@ Item {
     return "󰁺"
   }
 
+  // weather.json is read only when a fetch is due, and at most 4 KiB of it:
+  // a larger file is ignored.
+  readonly property int weatherLocationMaxBytes: 4096
+
   function refreshWeather() {
+    if (!weatherEnabled || locationProc.running || weatherProc.running) return
+    locationProc.running = true
+  }
+
+  function applyWeatherLocation(raw) {
+    var text = String(raw || "")
+    weatherLocation = text.length > weatherLocationMaxBytes
+      ? WeatherModel.parseLocationFile("")
+      : WeatherModel.parseLocationFile(text)
+    fetchWeather()
+  }
+
+  function fetchWeather() {
     var lat = parseFloat(String(weatherLocation.latitude))
     var lon = parseFloat(String(weatherLocation.longitude))
     if (!weatherEnabled || isNaN(lat) || isNaN(lon) || weatherProc.running) return
@@ -209,6 +226,7 @@ Item {
   }
 
   function applyWeather(raw) {
+    if (!weatherEnabled) return
     if (!raw || raw.length > 65536) return
     var data
     try { data = JSON.parse(raw) } catch (e) { return }
@@ -230,7 +248,6 @@ Item {
       refreshWeather()
     }
   }
-  onWeatherLocationChanged: if (loadBackground) refreshWeather()
   onWeatherEnabledChanged: {
     if (!weatherEnabled) {
       weatherTemp = ""
@@ -244,6 +261,9 @@ Item {
   Component.onCompleted: {
     resetAmbient()
     syncPasswordText()
+    // The lock view is created already locked, so loadBackground starts true
+    // and never changes: fetch here as well.
+    if (loadBackground) refreshWeather()
     if (inputEnabled) Qt.callLater(forcePasswordFocus)
   }
 
@@ -270,11 +290,13 @@ Item {
     onTriggered: root.refreshWeather()
   }
 
-  FileView {
-    path: root.homeDir + "/.local/state/omarchy/settings/weather.json"
-    watchChanges: true
-    onFileChanged: reload()
-    onLoaded: root.weatherLocation = WeatherModel.parseLocationFile(text())
+  Process {
+    id: locationProc
+    command: ["/usr/bin/head", "-c", String(root.weatherLocationMaxBytes + 1),
+      root.homeDir + "/.local/state/omarchy/settings/weather.json"]
+    stdout: StdioCollector {
+      onStreamFinished: root.applyWeatherLocation(text)
+    }
   }
 
   Process {
@@ -674,9 +696,18 @@ Item {
         text: root.errorState
           ? root.failureMessage
           : ((root.fingerprintConfigured && root.fingerprintUnavailable) ? Commons.I18n.t("lock.fingerprintUnavailable") : "")
-        color: root.errorColor
+        // White with a soft shadow stays readable on any wallpaper.
+        color: "white"
         font.family: Style.font.family
         font.pixelSize: 13
+        layer.enabled: visible
+        layer.effect: MultiEffect {
+          shadowEnabled: true
+          shadowColor: "#b0000000"
+          shadowBlur: 0.4
+          shadowVerticalOffset: 1
+          shadowHorizontalOffset: 0
+        }
       }
     }
 
