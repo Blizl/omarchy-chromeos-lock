@@ -51,6 +51,10 @@ Options go on the plugin's entry in the `plugins` list of `~/.config/omarchy/she
 | `weather` | `true` | Shows the current temperature and conditions next to the clock. |
 | `keepScreenOnAC` | `true` | Keeps the locked screen lit on AC power. Set it to `false` to blank the screen a few seconds after locking, as Omarchy does by default. |
 | `activateOnAnyInput` | `true` | Any mouse movement or key press brings up the avatar and password field. Set it to `false` to stay on the ambient screen until you press Enter, click, or start typing. Handy on laptops, where opening the lid often brushes the touchpad. |
+| `faceAutoStart` | `true` | Automatically starts a face scan on lock and on wake from blank/sleep when a face-unlock PAM module is configured in `/etc/pam.d/omarchy-lock-password`. Set it to `false` to scan only on Enter or clicking the avatar. |
+| `faceDropStyle` | `"subtle"` | Avatar entry motion during face unlock: `"subtle"` (gentle float-down) or `"top"` (drop from below the top bezel). |
+| `facePamModule` | `""` | Optional PAM module name (or array of names) to recognize in `/etc/pam.d/omarchy-lock-password` in addition to built-in patterns (`pam_glance.so`, `pam_howdy.so`, `howdy/pam.py`, `pam_face*.so`, `pam_hello.so`). |
+| `faceUnlock` | auto | Optional boolean override to force face-unlock UI handling on (`true`) or off (`false`) regardless of PAM auto-detection. |
 
 ### Weather and network access
 
