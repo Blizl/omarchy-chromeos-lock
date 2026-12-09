@@ -12,7 +12,8 @@ import "WeatherModel.js" as WeatherModel
 // ChromeOS-style lock.
 // Ambient: sharp wallpaper, big clock + weather bottom-left, now playing
 // top-right, shut down + battery bottom-right.
-// Active (mouse/keyboard): wallpaper blurs, avatar + pill password field fade in;
+// Active (mouse/keyboard, or only Enter/click/typing with activateOnAnyInput off):
+// wallpaper blurs, avatar + pill password field fade in;
 // back to ambient after a stretch with no activity and an empty field.
 Item {
   id: root
@@ -33,11 +34,16 @@ Item {
   // Fetches current conditions from Open-Meteo every 15 minutes and on lock.
   // Turned off with "weather": false on the plugin's entry in shell.json.
   property bool weatherEnabled: true
+  // false: pointer movement and keys other than Enter only wake the display;
+  // the password view waits for Enter, a click, or typing. Suits laptops,
+  // where opening the lid usually brushes the touchpad.
+  property bool activateOnAnyInput: true
 
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
-  readonly property string displayName: userName.length > 0 ? userName.charAt(0).toUpperCase() + userName.slice(1) : ""
+  // Local edit: show full name instead of the capitalized login name (userName still drives PAM).
+  readonly property string displayName: "Victor Liang"
   readonly property string homeDir: Quickshell.env("HOME") || ""
   readonly property string facePath: homeDir + "/.face"
   readonly property var uiLocale: Qt.locale(Commons.I18n.formatLocale)
@@ -125,7 +131,9 @@ Item {
       pointerStartY = y
       return
     }
-    if (Math.abs(x - pointerStartX) + Math.abs(y - pointerStartY) > 6) noteActivity()
+    // With activateOnAnyInput off, movement only keeps an open view open.
+    if ((activateOnAnyInput || podShown)
+        && Math.abs(x - pointerStartX) + Math.abs(y - pointerStartY) > 6) noteActivity()
   }
 
   function noteActivity() {
@@ -612,7 +620,12 @@ Item {
             }
 
             Keys.onPressed: function(event) {
-              root.noteActivity()
+              // Typed characters show the view anyway, through the non-empty field.
+              if (root.activateOnAnyInput || root.podShown
+                  || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                root.noteActivity()
+              else
+                root.wakeRequested()
               if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
                 event.accepted = true
                 return

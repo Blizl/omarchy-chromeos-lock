@@ -20,7 +20,8 @@ Item {
   readonly property string currentBackgroundLink: stateHome + "/omarchy/current/background"
 
   // Options live inline on this plugin's entry in ~/.config/omarchy/shell.json:
-  //   { "id": "ivancorrea.chromeos-lock", "weather": true, "keepScreenOnAC": true }
+  //   { "id": "ivancorrea.chromeos-lock", "weather": true, "keepScreenOnAC": true,
+  //     "activateOnAnyInput": true }
   readonly property string pluginId: "ivancorrea.chromeos-lock"
   property var pluginSettings: ({})
   // Weather stays off until shell.json has been read, so a saved
@@ -28,6 +29,7 @@ Item {
   property bool pluginSettingsLoaded: false
   readonly property bool weatherEnabled: pluginSettingsLoaded && pluginSettings.weather !== false
   readonly property bool keepScreenOnAC: pluginSettings.keepScreenOnAC !== false
+  readonly property bool activateOnAnyInput: pluginSettings.activateOnAnyInput !== false
 
   function readPluginSettings(raw) {
     var next = {}
@@ -284,14 +286,27 @@ Item {
   }
 
   function armBlankTimer(delayMs) {
-    idleBlankTimer.interval = delayMs || idleBlankTimer.idleMs
-    idleBlankTimer.armedAt = Date.now()
+    var now = Date.now()
+    var targetMs = delayMs || idleBlankTimer.idleMs
+    if (idleBlankTimer.running && idleBlankTimer.armedAt > 0) {
+      var elapsedMs = now - idleBlankTimer.armedAt
+      if (elapsedMs > idleBlankTimer.interval + 2000) targetMs = Math.max(targetMs, idleBlankTimer.resumeMs)
+      else if (elapsedMs >= 0 && idleBlankTimer.interval - elapsedMs > targetMs) return
+    }
+    idleBlankTimer.interval = targetMs
+    idleBlankTimer.armedAt = now
     idleBlankTimer.restart()
   }
 
-  function runWake() {
+  function runWake(delayMs) {
+    if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
+        && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
+      fingerprintResumeTimer.stop()
+      fingerprintSleptWhilePaused = true
+      delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
+    }
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) armBlankTimer()
+    if (lockRequested) armBlankTimer(delayMs)
     resumeFingerprint()
     nudgeFingerprint()
   }
@@ -565,6 +580,7 @@ Item {
         backgroundVersion: root.backgroundVersion
         userName: root.userName
         weatherEnabled: root.weatherEnabled
+        activateOnAnyInput: root.activateOnAnyInput
         fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
         fingerprintUnavailable: root.fingerprintUnavailable
         authenticatingPassword: root.authenticatingPassword
@@ -604,6 +620,7 @@ Item {
       userName: root.userName
       // The preview stays local: it never fetches weather.
       weatherEnabled: false
+      activateOnAnyInput: root.activateOnAnyInput
       fingerprintConfigured: root.fingerprintConfigured || root.fingerprintUnavailable
       fingerprintUnavailable: root.fingerprintUnavailable
       authenticatingPassword: false
@@ -721,8 +738,9 @@ Item {
       if (slept && root.lockRequested && root.fingerprintPaused) {
         stop()
         root.fingerprintSleptWhilePaused = true
-        root.resumeFingerprint()
-        root.armBlankTimer(idleBlankTimer.resumeMs)
+        // A panel blanked before the sleep stays dark through the resume, and
+        // opening the lid is no input that would light it.
+        root.runWake(idleBlankTimer.resumeMs)
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
         stop()
       }
@@ -945,6 +963,12 @@ Item {
 
     function isLocked(): string {
       return root.currentlyLocked() ? "true" : "false"
+    }
+
+    function wake(): string {
+      if (!root.currentlyLocked()) return "unlocked"
+      root.runWake()
+      return "ok"
     }
 
     function status(): string {
