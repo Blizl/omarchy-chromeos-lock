@@ -1,9 +1,11 @@
 // Engine-agnostic PAM helpers for face-unlock modules wired ahead of pam_unix
-// in /etc/pam.d/omarchy-lock-password (Glance, Howdy, pam_face*, or custom).
+// in /etc/pam.d/omarchy-lock-password (FaceUnlock, Glance, Howdy, pam_face*, or custom).
 
 var SILENT_SCAN_DELAY_MS = 120
+var FACEUNLOCK_INFO_MESSAGE = "FaceUnlock: look at the camera"
 
 var KNOWN_PAM_PATTERNS = [
+  /pam_faceunlock\.so\b/i,
   /pam_glance\.so\b/i,
   /pam_howdy\.so\b/i,
   /howdy\/pam\.py\b/i,
@@ -50,18 +52,41 @@ function detectPamFaceModule(pamText, customModule) {
 }
 
 // Any non-error info message sent before PAM requests a password comes from
-// the pre-password face module (Glance, Howdy, etc.). Silent modules that emit
-// no info text are handled by SILENT_SCAN_DELAY_MS while PAM stays busy.
+// the pre-password face module ("FaceUnlock: look at the camera", Glance, Howdy, etc.).
+// Silent modules that emit no info text are handled by SILENT_SCAN_DELAY_MS while PAM stays busy.
 function isFaceInfoMessage(message, responseRequired, isError) {
   if (responseRequired || isError) return false
-  return String(message || "").trim().length > 0
+  var trimmed = String(message || "").trim()
+  if (trimmed.length === 0) return false
+  if (trimmed === FACEUNLOCK_INFO_MESSAGE) return true
+  return true
+}
+
+function isFaceUnlockInfoMessage(message, responseRequired, isError) {
+  if (responseRequired || isError) return false
+  return String(message || "").trim().indexOf("FaceUnlock:") === 0
+}
+
+function parseUiEvent(rawLine) {
+  var text = String(rawLine || "").trim()
+  if (text.length === 0) return null
+  try {
+    var parsed = JSON.parse(text)
+    if (parsed && typeof parsed === "object") return parsed
+  } catch (e) {
+    return null
+  }
+  return null
 }
 
 if (typeof module !== "undefined") {
   module.exports = {
     SILENT_SCAN_DELAY_MS: SILENT_SCAN_DELAY_MS,
+    FACEUNLOCK_INFO_MESSAGE: FACEUNLOCK_INFO_MESSAGE,
     KNOWN_PAM_PATTERNS: KNOWN_PAM_PATTERNS,
     detectPamFaceModule: detectPamFaceModule,
-    isFaceInfoMessage: isFaceInfoMessage
+    isFaceInfoMessage: isFaceInfoMessage,
+    isFaceUnlockInfoMessage: isFaceUnlockInfoMessage,
+    parseUiEvent: parseUiEvent
   }
 }

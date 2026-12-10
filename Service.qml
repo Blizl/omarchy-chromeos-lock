@@ -81,8 +81,18 @@ Item {
   property bool facePasswordPrompt: false
   property bool faceUnlockPending: false
   property bool faceAutoStartArmed: false
-  readonly property int faceMinScanMs: faceDropStyle === "top" ? 500 : 350
+  readonly property int faceMinScanMs: faceDropStyle === "top" ? 200 : 150
   property double faceScanStartedAt: 0
+  readonly property string faceUiSocketPath: Quickshell.env("FACEUNLOCK_UI_SOCKET") || "/run/faceunlock/ui.sock"
+  property bool faceUiSubscribed: false
+  property var faceUiLastLockState: null
+  property var faceUiLastDisplayReady: null
+  property bool displayFrameRendered: false
+  property bool faceDisplayBlanked: false
+  property double faceLastFailureAtMs: 0
+  readonly property int faceRetryCooldownMs: 2500
+  property var activeFlashChallenge: null
+  readonly property bool displayReadyForFlash: currentlyLocked() && sessionLock.secure && hasRealScreen() && displayFrameRendered && !faceDisplayBlanked
   property bool fingerprintAuthenticating: false
   property bool passwordPamConfigured: false
   property bool fingerprintConfigured: false
@@ -265,12 +275,70 @@ Item {
     faceSuccessTimer.stop()
   }
 
+  function faceInFailureCooldown() {
+    return faceLastFailureAtMs > 0 && (Date.now() - faceLastFailureAtMs) < faceRetryCooldownMs
+  }
+
+  function sendFaceUiCommand(verb, payload) {
+    if (!faceUiSocket.connected) {
+      if (faceUnlockAvailable) faceUiSocket.connected = true
+      return false
+    }
+    faceUiSocket.write(JSON.stringify({ verb: verb, payload: payload || {} }) + "\n")
+    faceUiSocket.flush()
+    return true
+  }
+
+  function syncFaceLockState(force) {
+    if (!faceUiSocket.connected) return
+    var lockedNow = currentlyLocked()
+    if (!force && faceUiLastLockState === lockedNow) return
+    if (sendFaceUiCommand("lock_state", { locked: lockedNow })) faceUiLastLockState = lockedNow
+  }
+
+  function syncFaceDisplayReady(force) {
+    if (!faceUiSocket.connected) return
+    var readyNow = displayReadyForFlash
+    if (!force && faceUiLastDisplayReady === readyNow) return
+    if (sendFaceUiCommand("display_ready", { ready: readyNow })) faceUiLastDisplayReady = readyNow
+  }
+
+  function sendFaceFlashAck(challengeId, stepIdx) {
+    sendFaceUiCommand("flash_ack", {
+      challenge_id: challengeId,
+      step_idx: stepIdx,
+      ts_ms: Date.now()
+    })
+  }
+
+  function handleFaceUiLine(rawLine) {
+    var msg = FaceUnlockModel.parseUiEvent(rawLine)
+    if (!msg) return
+    if (msg.event === "state") {
+      if (msg.state === "scanning" && lockRequested && passwordPam.active && !passwordPam.responseRequired && pendingPassword.length === 0) {
+        beginFaceScan()
+      } else if (msg.state === "idle" || msg.state === "unlocked" || msg.state === "failed") {
+        activeFlashChallenge = null
+      }
+    } else if (msg.event === "flash_challenge") {
+      if (!currentlyLocked() || !sessionLock.secure) return
+      if (msg.challenge_id === undefined || !Array.isArray(msg.steps)) return
+      activeFlashChallenge = {
+        challenge_id: Number(msg.challenge_id),
+        steps: msg.steps
+      }
+    }
+  }
+
   function faceScanMissed() {
+    var wasScanning = (faceState === "scanning" || faceScanStarting)
     faceScanStartDelayTimer.stop()
     faceScanStarting = false
     faceUnlockPending = false
+    activeFlashChallenge = null
     faceUnlockTimer.stop()
     faceSuccessTimer.stop()
+    if (wasScanning && pendingPassword.length === 0) faceLastFailureAtMs = Date.now()
     if (faceState !== "scanning") return
     faceState = "failure"
     faceHideTimer.restart()
@@ -278,6 +346,8 @@ Item {
 
   function faceScanSucceeded() {
     faceUnlockPending = true
+    activeFlashChallenge = null
+    faceLastFailureAtMs = 0
     var wait = faceMinScanMs - (Date.now() - faceScanStartedAt)
     if (wait > 0) {
       faceSuccessTimer.interval = wait
@@ -300,6 +370,7 @@ Item {
     facePasswordPrompt = false
     faceUnlockPending = false
     faceAutoStartArmed = false
+    activeFlashChallenge = null
     faceHideTimer.stop()
     faceUnlockTimer.stop()
     faceSuccessTimer.stop()
@@ -318,6 +389,7 @@ Item {
 
   function handlePamMessage() {
     if (root.faceUnlockAvailable
+        && pendingPassword.length === 0
         && FaceUnlockModel.isFaceInfoMessage(passwordPam.message, passwordPam.responseRequired, passwordPam.messageIsError)) {
       beginFaceScan()
     } else if (passwordPam.responseRequired) {
@@ -362,7 +434,12 @@ Item {
     }
 
     resetAuthenticationState()
+    faceLastFailureAtMs = 0
+    faceDisplayBlanked = false
+    displayFrameRendered = false
     lockRequested = true
+    syncFaceLockState(false)
+    syncFaceDisplayReady(false)
     armBlankTimer()
     faceAutoStartArmed = faceUnlockAvailable && faceAutoStart
     logEvent("lock-requested")
@@ -381,11 +458,16 @@ Item {
 
     lockRequested = false
     pendingSessionLock = false
+    faceLastFailureAtMs = 0
+    faceDisplayBlanked = false
+    displayFrameRendered = false
     sessionLockStabilizeTimer.stop()
     pendingSessionLockTimer.stop()
     resetAuthenticationState()
     idleBlankTimer.stop()
     sessionLock.locked = false
+    syncFaceLockState(false)
+    syncFaceDisplayReady(false)
     logEvent("unlocked")
     runWake()
   }
@@ -404,19 +486,23 @@ Item {
   }
 
   function runWake(delayMs) {
-    var wasPaused = fingerprintPaused
     if (lockRequested && fingerprintPaused && fingerprintResumeTimer.running
         && FingerprintModel.spannedSleep(Date.now() - fingerprintResumeTimer.lastTickMs, fingerprintResumeTimer.interval)) {
       fingerprintResumeTimer.stop()
       fingerprintSleptWhilePaused = true
       delayMs = Math.max(delayMs || 0, idleBlankTimer.resumeMs)
     }
+    faceDisplayBlanked = false
     if (!wakeProcess.running) wakeProcess.running = true
-    if (lockRequested) armBlankTimer(delayMs)
+    if (lockRequested) {
+      armBlankTimer(delayMs)
+      if (faceUnlockAvailable) sendFaceUiCommand("prewarm", { reason: "lid_open" })
+    }
     resumeFingerprint()
     nudgeFingerprint()
-    if (wasPaused && lockRequested && faceUnlockAvailable && faceAutoStart
-        && enteredPassword.length === 0 && !authenticatingPassword && !faceUnlockPending) {
+    if (lockRequested && faceUnlockAvailable && faceAutoStart
+        && enteredPassword.length === 0 && !authenticatingPassword && !faceUnlockPending
+        && !faceInFailureCooldown()) {
       faceAutoStartTimer.restart()
     }
   }
@@ -512,6 +598,9 @@ Item {
     // With keepScreenOnAC (the default) the lock stays lit on AC power and
     // only blanks on battery.
     if (root.keepScreenOnAC && !UPower.onBattery) return
+    faceDisplayBlanked = true
+    displayFrameRendered = false
+    syncFaceDisplayReady(false)
     pauseFingerprint()
     if (!blankProcess.running) blankProcess.running = true
   }
@@ -522,14 +611,24 @@ Item {
 
     if (password.length === 0) {
       if (!faceUnlockAvailable || authenticatingPassword) return
+      faceLastFailureAtMs = 0
       runWake()
       startFaceScan()
       return
     }
 
     // If a face scan is currently running and the user typed a password and hit
-    // Enter, store pendingPassword so handlePamMessage() submits it the moment
-    // PAM reaches responseRequired (or abort if already waiting at prompt).
+    // Enter, store pendingPassword and immediately send cancel_auth over ui.sock
+    // so faceunlockd aborts scanning and advances straight to pam_unix.
+    if (passwordPam.active && !passwordPam.responseRequired) {
+      runWake()
+      failureMessage = ""
+      pendingPassword = password
+      passwordAttemptHadPassword = true
+      sendFaceUiCommand("cancel_auth", { user: userName })
+      return
+    }
+
     if (authenticatingPassword && (faceState === "scanning" || faceScanStarting)) {
       runWake()
       failureMessage = ""
@@ -567,6 +666,9 @@ Item {
 
   function startPasswordPam() {
     passwordAttemptSettled = false
+    if (faceUnlockAvailable && pendingPassword.length > 0) {
+      sendFaceUiCommand("skip_next_auth", { user: userName, ttl_ms: 2000 })
+    }
     if (!passwordPam.start()) {
       settlePasswordAttempt(false)
       return
@@ -574,7 +676,7 @@ Item {
     // Support silent PAM face engines that emit no info message before opening
     // the camera: if PAM stays busy without asking for a password, enter the
     // scanning UI automatically after SILENT_SCAN_DELAY_MS.
-    if (faceUnlockAvailable && !passwordPam.responseRequired) {
+    if (faceUnlockAvailable && !passwordPam.responseRequired && pendingPassword.length === 0) {
       faceScanStartDelayTimer.restart()
     }
     Qt.callLater(handlePamMessage)
@@ -733,7 +835,11 @@ Item {
           root.faceAutoStartArmed = false
           faceAutoStartTimer.restart()
         }
+      } else {
+        root.displayFrameRendered = false
       }
+      root.syncFaceLockState(false)
+      root.syncFaceDisplayReady(false)
     }
 
     onLockStateChanged: {
@@ -748,11 +854,14 @@ Item {
       if (!locked && root.lockRequested) {
         root.lockRequested = false
         root.pendingSessionLock = false
+        root.displayFrameRendered = false
         sessionLockStabilizeTimer.stop()
         pendingSessionLockTimer.stop()
         root.resetAuthenticationState()
         root.runWake()
       }
+      root.syncFaceLockState(false)
+      root.syncFaceDisplayReady(false)
     }
 
     WlSessionLockSurface {
@@ -785,11 +894,23 @@ Item {
         faceUnlockAvailable: root.faceUnlockAvailable
         facePasswordPrompt: root.facePasswordPrompt
         faceDropStyle: root.faceDropStyle
+        flashChallenge: root.activeFlashChallenge
+        awaitingFrameAck: root.currentlyLocked() && sessionLock.secure && root.hasRealScreen() && !root.faceDisplayBlanked && !root.displayFrameRendered
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onFaceScanRequested: {
+          root.faceLastFailureAtMs = 0
           root.runWake()
           root.startFaceScan()
+        }
+        onFlashStepRendered: function(challengeId, stepIdx) {
+          root.sendFaceFlashAck(challengeId, stepIdx)
+        }
+        onFramePresented: {
+          if (root.currentlyLocked() && sessionLock.secure && root.hasRealScreen() && !root.faceDisplayBlanked && !root.displayFrameRendered) {
+            root.displayFrameRendered = true
+            root.syncFaceDisplayReady(false)
+          }
         }
         onClearFailureRequested: root.failureMessage = ""
         onWakeRequested: root.runWake()
@@ -864,7 +985,7 @@ Item {
 
   Timer {
     id: faceUnlockTimer
-    interval: 260
+    interval: 120
     repeat: false
     onTriggered: {
       root.authenticatingPassword = false
@@ -896,7 +1017,7 @@ Item {
     repeat: false
     onTriggered: {
       if (root.lockRequested && root.faceUnlockAvailable && passwordPam.active
-          && !passwordPam.responseRequired && root.faceState !== "scanning") {
+          && !passwordPam.responseRequired && root.pendingPassword.length === 0 && root.faceState !== "scanning") {
         root.beginFaceScan()
       }
     }
@@ -907,9 +1028,43 @@ Item {
     interval: 100
     repeat: false
     onTriggered: {
-      if (!root.faceAutoStart || root.fingerprintPaused || root.enteredPassword.length > 0) return
+      if (!root.lockRequested || !root.faceUnlockAvailable || !root.faceAutoStart
+          || root.enteredPassword.length > 0 || root.authenticatingPassword
+          || root.faceUnlockPending || root.faceInFailureCooldown()) return
       root.startFaceScan()
     }
+  }
+
+  Socket {
+    id: faceUiSocket
+    path: root.faceUiSocketPath
+    parser: SplitParser {
+      splitMarker: "\n"
+      onRead: function(line) { root.handleFaceUiLine(line) }
+    }
+    onConnectionStateChanged: {
+      if (connected) {
+        root.faceUiSubscribed = true
+        root.faceUiLastLockState = null
+        root.faceUiLastDisplayReady = null
+        root.sendFaceUiCommand("subscribe", { user: root.userName })
+        root.syncFaceLockState(true)
+        root.syncFaceDisplayReady(true)
+      } else {
+        root.faceUiSubscribed = false
+        root.faceUiLastLockState = null
+        root.faceUiLastDisplayReady = null
+        root.activeFlashChallenge = null
+      }
+    }
+  }
+
+  Timer {
+    id: faceUiReconnectTimer
+    interval: root.currentlyLocked() ? 500 : 2500
+    repeat: true
+    running: root.faceUnlockAvailable && !faceUiSocket.connected
+    onTriggered: faceUiSocket.connected = true
   }
 
   PamContext {
@@ -1180,6 +1335,11 @@ Item {
     else armBlankTimer()
   }
 
+  onDisplayReadyForFlashChanged: syncFaceDisplayReady(false)
+  onFaceUnlockAvailableChanged: {
+    if (faceUnlockAvailable && !faceUiSocket.connected) faceUiSocket.connected = true
+  }
+
   FileView {
     path: "/etc/pam.d/omarchy-lock-password"
     watchChanges: true
@@ -1211,6 +1371,7 @@ Item {
     refreshBackground()
     refreshFingerprintStatus()
     checkStrandedLock()
+    if (faceUnlockAvailable) faceUiSocket.connected = true
   }
 
   ShellIpc {

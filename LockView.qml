@@ -30,6 +30,8 @@ Item {
   property bool faceUnlockAvailable: false
   property bool facePasswordPrompt: false
   property string faceDropStyle: "subtle"
+  property var flashChallenge: null
+  property bool awaitingFrameAck: false
   property string failureMessage: ""
   property int failedAttempts: 0
   property bool inputEnabled: true
@@ -132,6 +134,8 @@ Item {
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
   signal wakeRequested()
+  signal flashStepRendered(int challengeId, int stepIdx)
+  signal framePresented()
 
   function resetAmbient() {
     recentActivity = false
@@ -282,6 +286,8 @@ Item {
       refreshWeather()
     }
   }
+
+  onFlashChallengeChanged: flashOverlay.applyChallenge(flashChallenge)
   onWeatherEnabledChanged: {
     if (!weatherEnabled) {
       weatherTemp = ""
@@ -1314,6 +1320,115 @@ Item {
             font.pixelSize: 14
           }
         }
+      }
+    }
+
+    // ---- Active Photometric Screen-Flash Liveness Overlay ----
+    Connections {
+      target: root.Window.window ? root.Window.window : null
+      function onFrameSwapped() {
+        if (root.loadBackground) root.framePresented()
+        flashOverlay.ackCurrentStep()
+      }
+    }
+
+    FrameAnimation {
+      running: root.loadBackground && root.awaitingFrameAck
+      onTriggered: root.framePresented()
+    }
+
+    Item {
+      id: flashOverlay
+      objectName: "faceFlashOverlay"
+      anchors.fill: parent
+      z: 100
+      enabled: false
+      visible: activeStep !== null
+
+      property int currentChallengeId: -1
+      property int currentStepIndex: -1
+      property var activeSteps: []
+      property var activeStep: null
+      property bool stepAcked: false
+      readonly property string activePattern: activeStep ? String(activeStep.pattern || "") : ""
+      readonly property real activeOpacity: activeStep && activeStep.opacity !== undefined
+        ? Math.max(0.0, Math.min(1.0, Number(activeStep.opacity)))
+        : 0.48
+
+      function applyChallenge(challenge) {
+        flashStepTimer.stop()
+        flashAckFallbackTimer.stop()
+        if (!challenge || !Array.isArray(challenge.steps) || challenge.steps.length === 0) {
+          currentChallengeId = -1
+          currentStepIndex = -1
+          activeSteps = []
+          activeStep = null
+          stepAcked = false
+          return
+        }
+        currentChallengeId = Number(challenge.challenge_id)
+        activeSteps = challenge.steps
+        showStep(0)
+      }
+
+      function showStep(idx) {
+        flashStepTimer.stop()
+        flashAckFallbackTimer.stop()
+        if (idx < 0 || idx >= activeSteps.length) {
+          currentStepIndex = -1
+          activeStep = null
+          stepAcked = false
+          return
+        }
+        currentStepIndex = idx
+        stepAcked = false
+        activeStep = activeSteps[idx]
+        var dur = activeStep && activeStep.duration_ms ? Number(activeStep.duration_ms) : 100
+        flashStepTimer.interval = Math.max(40, dur)
+        flashStepTimer.restart()
+        flashAckFallbackTimer.restart()
+      }
+
+      function ackCurrentStep() {
+        if (!visible || !activeStep || stepAcked || currentChallengeId < 0 || currentStepIndex < 0) return
+        stepAcked = true
+        flashAckFallbackTimer.stop()
+        root.flashStepRendered(currentChallengeId, currentStepIndex)
+      }
+
+      Timer {
+        id: flashStepTimer
+        repeat: false
+        onTriggered: flashOverlay.showStep(flashOverlay.currentStepIndex + 1)
+      }
+
+      Timer {
+        id: flashAckFallbackTimer
+        interval: 16
+        repeat: false
+        onTriggered: flashOverlay.ackCurrentStep()
+      }
+
+      Rectangle {
+        id: flashLeftHalf
+        x: 0
+        y: 0
+        width: parent.width / 2
+        height: parent.height
+        color: flashOverlay.activePattern === "left_bright"
+          ? Qt.rgba(1.0, 250.0 / 255.0, 245.0 / 255.0, flashOverlay.activeOpacity)
+          : Qt.rgba(0.0, 0.0, 0.0, Math.min(0.45, flashOverlay.activeOpacity * 0.5))
+      }
+
+      Rectangle {
+        id: flashRightHalf
+        x: parent.width / 2
+        y: 0
+        width: parent.width - x
+        height: parent.height
+        color: flashOverlay.activePattern === "right_bright"
+          ? Qt.rgba(1.0, 250.0 / 255.0, 245.0 / 255.0, flashOverlay.activeOpacity)
+          : Qt.rgba(0.0, 0.0, 0.0, Math.min(0.45, flashOverlay.activeOpacity * 0.5))
       }
     }
   }
