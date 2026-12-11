@@ -2,9 +2,10 @@
 // in /etc/pam.d/omarchy-lock-password (FaceUnlock, Glance, Howdy, pam_face*, or custom).
 
 var SILENT_SCAN_DELAY_MS = 120
-var FACEUNLOCK_INFO_MESSAGE = "FaceUnlock: look at the camera"
+var FACEUNLOCK_INFO_MESSAGE = "Miru: look at the camera"
 
 var KNOWN_PAM_PATTERNS = [
+  /pam_miru\.so\b/i,
   /pam_faceunlock\.so\b/i,
   /pam_glance\.so\b/i,
   /pam_howdy\.so\b/i,
@@ -64,7 +65,8 @@ function isFaceInfoMessage(message, responseRequired, isError) {
 
 function isFaceUnlockInfoMessage(message, responseRequired, isError) {
   if (responseRequired || isError) return false
-  return String(message || "").trim().indexOf("FaceUnlock:") === 0
+  var trimmed = String(message || "").trim()
+  return trimmed.indexOf("Miru:") === 0 || trimmed.indexOf("FaceUnlock:") === 0
 }
 
 function parseUiEvent(rawLine) {

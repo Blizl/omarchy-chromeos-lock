@@ -49,8 +49,9 @@ Item {
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
-  // Local edit: show full name instead of the capitalized login name (userName still drives PAM).
-  readonly property string displayName: "Victor Liang"
+  readonly property string displayName: userName && userName.length > 0
+    ? userName.charAt(0).toUpperCase() + userName.slice(1)
+    : "User"
   readonly property string homeDir: Quickshell.env("HOME") || ""
   readonly property string facePath: homeDir + "/.face"
   readonly property var uiLocale: Qt.locale(Commons.I18n.formatLocale)

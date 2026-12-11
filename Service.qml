@@ -83,7 +83,7 @@ Item {
   property bool faceAutoStartArmed: false
   readonly property int faceMinScanMs: faceDropStyle === "top" ? 200 : 150
   property double faceScanStartedAt: 0
-  readonly property string faceUiSocketPath: Quickshell.env("FACEUNLOCK_UI_SOCKET") || "/run/faceunlock/ui.sock"
+  readonly property string faceUiSocketPath: Quickshell.env("MIRU_UI_SOCKET") || Quickshell.env("FACEUNLOCK_UI_SOCKET") || "/run/miru/ui.sock"
   property bool faceUiSubscribed: false
   property var faceUiLastLockState: null
   property var faceUiLastDisplayReady: null
