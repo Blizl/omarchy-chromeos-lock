@@ -1410,25 +1410,37 @@ Item {
       }
 
       Rectangle {
-        id: flashLeftHalf
-        x: 0
-        y: 0
-        width: parent.width / 2
-        height: parent.height
-        color: flashOverlay.activePattern === "left_bright"
-          ? Qt.rgba(1.0, 250.0 / 255.0, 245.0 / 255.0, flashOverlay.activeOpacity)
-          : Qt.rgba(0.0, 0.0, 0.0, Math.min(0.45, flashOverlay.activeOpacity * 0.5))
-      }
-
-      Rectangle {
-        id: flashRightHalf
-        x: parent.width / 2
-        y: 0
-        width: parent.width - x
-        height: parent.height
-        color: flashOverlay.activePattern === "right_bright"
-          ? Qt.rgba(1.0, 250.0 / 255.0, 245.0 / 255.0, flashOverlay.activeOpacity)
-          : Qt.rgba(0.0, 0.0, 0.0, Math.min(0.45, flashOverlay.activeOpacity * 0.5))
+        id: flashGradientOverlay
+        anchors.fill: parent
+        readonly property bool isLeft: flashOverlay.activePattern === "left_bright"
+        readonly property real peakAlpha: flashOverlay.activeOpacity
+        gradient: Gradient {
+          orientation: Gradient.Horizontal
+          GradientStop {
+            position: 0.0
+            color: flashGradientOverlay.isLeft
+              ? Qt.rgba(1.0, 250.0 / 255.0, 244.0 / 255.0, flashGradientOverlay.peakAlpha)
+              : Qt.rgba(0.0, 0.0, 0.0, 0.0)
+          }
+          GradientStop {
+            position: 0.42
+            color: flashGradientOverlay.isLeft
+              ? Qt.rgba(1.0, 250.0 / 255.0, 244.0 / 255.0, flashGradientOverlay.peakAlpha * 0.55)
+              : Qt.rgba(0.0, 0.0, 0.0, 0.0)
+          }
+          GradientStop {
+            position: 0.58
+            color: flashGradientOverlay.isLeft
+              ? Qt.rgba(0.0, 0.0, 0.0, 0.0)
+              : Qt.rgba(1.0, 250.0 / 255.0, 244.0 / 255.0, flashGradientOverlay.peakAlpha * 0.55)
+          }
+          GradientStop {
+            position: 1.0
+            color: flashGradientOverlay.isLeft
+              ? Qt.rgba(0.0, 0.0, 0.0, 0.0)
+              : Qt.rgba(1.0, 250.0 / 255.0, 244.0 / 255.0, flashGradientOverlay.peakAlpha)
+          }
+        }
       }
     }
   }
