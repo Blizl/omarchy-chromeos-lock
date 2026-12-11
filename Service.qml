@@ -32,6 +32,7 @@ Item {
   property bool faceAutoStartOverrideSet: false
   property bool faceAutoStartOverride: true
   readonly property bool faceAutoStart: faceAutoStartOverrideSet ? faceAutoStartOverride : (pluginSettings.faceAutoStart !== false)
+  readonly property bool faceAutoStartOnLidOpen: pluginSettings.faceAutoStartOnLidOpen !== false
   property string faceDropStyleOverride: ""
   readonly property string faceDropStyle: faceDropStyleOverride.length > 0 ? faceDropStyleOverride : (pluginSettings.faceDropStyle === "top" ? "top" : "subtle")
   readonly property var facePamModuleSetting: pluginSettings.facePamModule !== undefined ? pluginSettings.facePamModule : ""
@@ -302,6 +303,7 @@ Item {
     faceUnlockTimer.stop()
     faceSuccessTimer.stop()
     faceAutoStartTimer.stop()
+    faceLidAutoStartTimer.stop()
   }
 
   function abortPendingPasswordPrompt() {
@@ -392,6 +394,12 @@ Item {
     idleBlankTimer.interval = delayMs || idleBlankTimer.idleMs
     idleBlankTimer.armedAt = Date.now()
     idleBlankTimer.restart()
+  }
+
+  function triggerLidOpenFaceScan() {
+    if (!lockRequested || !faceUnlockAvailable || !faceAutoStartOnLidOpen) return
+    if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending) return
+    faceLidAutoStartTimer.restart()
   }
 
   function runWake() {
@@ -572,6 +580,7 @@ Item {
     if (passwordPam.active && passwordPam.responseRequired) abortPendingPasswordPrompt()
 
     faceAutoStartTimer.stop()
+    faceLidAutoStartTimer.stop()
     failureMessage = ""
     pendingPassword = ""
     passwordAttemptHadPassword = false
@@ -887,10 +896,22 @@ Item {
 
   Timer {
     id: faceAutoStartTimer
-    interval: 100
+    interval: 10
     repeat: false
     onTriggered: {
       if (!root.faceAutoStart || root.fingerprintPaused || root.enteredPassword.length > 0) return
+      root.startFaceScan()
+    }
+  }
+
+  Timer {
+    id: faceLidAutoStartTimer
+    interval: 400
+    repeat: false
+    onTriggered: {
+      if (!root.lockRequested || !root.faceUnlockAvailable || !root.faceAutoStartOnLidOpen
+          || root.enteredPassword.length > 0 || root.authenticatingPassword
+          || root.faceUnlockPending) return
       root.startFaceScan()
     }
   }
@@ -980,6 +1001,7 @@ Item {
         root.fingerprintSleptWhilePaused = true
         root.resumeFingerprint()
         root.armBlankTimer(idleBlankTimer.resumeMs)
+        root.triggerLidOpenFaceScan()
       } else if (slept || !root.fingerprintPaused || --ticksLeft <= 0) {
         stop()
       }
@@ -1208,6 +1230,13 @@ Item {
 
     function isLocked(): string {
       return root.currentlyLocked() ? "true" : "false"
+    }
+
+    function wake(): string {
+      if (!root.currentlyLocked()) return "unlocked"
+      root.runWake()
+      root.triggerLidOpenFaceScan()
+      return "ok"
     }
 
     function status(): string {
