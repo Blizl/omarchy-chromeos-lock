@@ -4,6 +4,7 @@
 var SILENT_SCAN_DELAY_MS = 120
 
 var KNOWN_PAM_PATTERNS = [
+  /pam_miru\.so\b/i,
   /pam_glance\.so\b/i,
   /pam_howdy\.so\b/i,
   /howdy\/pam\.py\b/i,
