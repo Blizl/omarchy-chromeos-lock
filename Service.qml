@@ -473,7 +473,7 @@ Item {
     syncFaceLockState(false)
     syncFaceDisplayReady(false)
     armBlankTimer()
-    faceAutoStartArmed = faceUnlockAvailable && faceAutoStart
+    faceAutoStartArmed = false
     logEvent("lock-requested")
     queueSessionLock()
 
@@ -517,6 +517,14 @@ Item {
     idleBlankTimer.restart()
   }
 
+  function handleAmbientLeft() {
+    if (!lockRequested || !sessionLock.secure || !faceUnlockAvailable || !faceAutoStart) return
+    if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending) return
+    if (faceState !== "hidden" || faceInFailureCooldown()) return
+    logEvent("ambient-left")
+    startFaceScan()
+  }
+
   function triggerLidOpenFaceScan() {
     if (!lockRequested || !faceUnlockAvailable || !faceAutoStartOnLidOpen) return
     if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending || faceInFailureCooldown()) return
@@ -540,9 +548,9 @@ Item {
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) {
       armBlankTimer(delayMs)
-      // Only prewarm from runWake when faceAutoStart is enabled and waking from
-      // a blanked display — never when first locking, bumping the mouse, or typing.
-      if (faceUnlockAvailable && faceAutoStart && wasBlanked) {
+      // Only prewarm from runWake when waking from a blanked display and any
+      // input will leave ambient — never on lock, stray mouse bumps, or typing.
+      if (faceUnlockAvailable && faceAutoStart && activateOnAnyInput && wasBlanked) {
         var nowPrewarm = Date.now()
         if (nowPrewarm - faceLastPrewarmAtMs >= 500) {
           faceLastPrewarmAtMs = nowPrewarm
@@ -552,11 +560,6 @@ Item {
     }
     resumeFingerprint()
     nudgeFingerprint()
-    if (lockRequested && faceUnlockAvailable && faceAutoStart
-        && enteredPassword.length === 0 && !authenticatingPassword && !faceUnlockPending
-        && !faceInFailureCooldown()) {
-      faceAutoStartTimer.restart()
-    }
   }
 
   // An attempt already running is left to finish under its own timeouts, so
@@ -953,6 +956,7 @@ Item {
         awaitingFrameAck: root.currentlyLocked() && sessionLock.secure && root.hasRealScreen() && !root.faceDisplayBlanked && !root.displayFrameRendered
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
+        onAmbientLeft: root.handleAmbientLeft()
         onFaceScanRequested: {
           root.faceLastFailureAtMs = 0
           root.runWake()
