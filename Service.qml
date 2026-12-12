@@ -364,7 +364,7 @@ Item {
     resetAuthenticationState()
     lockRequested = true
     armBlankTimer()
-    faceAutoStartArmed = faceUnlockAvailable && faceAutoStart
+    faceAutoStartArmed = false
     logEvent("lock-requested")
     queueSessionLock()
 
@@ -396,6 +396,14 @@ Item {
     idleBlankTimer.restart()
   }
 
+  function handleAmbientLeft() {
+    if (!lockRequested || !sessionLock.secure || !faceUnlockAvailable || !faceAutoStart) return
+    if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending) return
+    if (faceState !== "hidden") return
+    logEvent("ambient-left")
+    startFaceScan()
+  }
+
   function triggerLidOpenFaceScan() {
     if (!lockRequested || !faceUnlockAvailable || !faceAutoStartOnLidOpen) return
     if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending) return
@@ -403,15 +411,10 @@ Item {
   }
 
   function runWake() {
-    var wasPaused = fingerprintPaused
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) armBlankTimer()
     resumeFingerprint()
     nudgeFingerprint()
-    if (wasPaused && lockRequested && faceUnlockAvailable && faceAutoStart
-        && enteredPassword.length === 0 && !authenticatingPassword && !faceUnlockPending) {
-      faceAutoStartTimer.restart()
-    }
   }
 
   // An attempt already running is left to finish under its own timeouts, so
@@ -780,6 +783,7 @@ Item {
         faceDropStyle: root.faceDropStyle
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
+        onAmbientLeft: root.handleAmbientLeft()
         onFaceScanRequested: {
           root.runWake()
           root.startFaceScan()

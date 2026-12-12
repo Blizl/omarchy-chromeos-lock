@@ -123,6 +123,7 @@ Item {
 
   signal submitPassword(string password)
   signal faceScanRequested()
+  signal ambientLeft()
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
   signal wakeRequested()
@@ -150,9 +151,15 @@ Item {
       root.wakeRequested()
       return
     }
+    var wasAmbient = !recentActivity && !podShown
     recentActivity = true
     idleTimer.restart()
     root.wakeRequested()
+    if (wasAmbient) {
+      Qt.callLater(function() {
+        if (root.recentActivity && root.passwordText.length === 0) root.ambientLeft()
+      })
+    }
   }
 
   function forcePasswordFocus() {
@@ -1105,6 +1112,15 @@ Item {
             }
 
             Keys.onPressed: function(event) {
+              // On the ambient screen, Space wakes the lock screen (and triggers
+              // face unlock) instead of typing a leading space into the hidden
+              // password field.
+              if (!root.showCredentials && root.passwordText.length === 0
+                  && event.key === Qt.Key_Space) {
+                root.noteActivity()
+                event.accepted = true
+                return
+              }
               root.noteActivity()
               if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
                 event.accepted = true

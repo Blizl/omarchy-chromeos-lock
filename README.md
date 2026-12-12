@@ -51,7 +51,7 @@ Options go on the plugin's entry in the `plugins` list of `~/.config/omarchy/she
 |---|---|---|
 | `weather` | `true` | Shows the current temperature and conditions next to the clock. |
 | `keepScreenOnAC` | `true` | Keeps the locked screen lit on AC power. Set it to `false` to blank the screen a few seconds after locking, as Omarchy does by default. |
-| `faceAutoStart` | `true` | Automatically starts a face scan on lock and on wake from blank/sleep when a face-unlock PAM module is configured in `/etc/pam.d/omarchy-lock-password`. Set it to `false` so manual lock waits for Enter or clicking the avatar. |
+| `faceAutoStart` | `true` | Automatically starts a face scan when leaving the ambient screen (mouse move, click, or non-typing key press) when a face-unlock PAM module is configured in `/etc/pam.d/omarchy-lock-password`, so manual locking stays in ambient mode until you return. Set it to `false` to scan only on Enter or clicking the avatar. |
 | `faceAutoStartOnLidOpen` | `true` | Automatically starts a face scan (after a `400ms` lift delay) when opening the laptop lid (`omarchy-shell lock wake`) or resuming from sleep, even when `faceAutoStart` is `false`. |
 | `faceDropStyle` | `"subtle"` | Avatar entry motion during face unlock: `"subtle"` (gentle float-down) or `"top"` (drop from below the top bezel). |
 | `facePamModule` | `""` | Optional PAM module name (or array of names) to recognize in `/etc/pam.d/omarchy-lock-password` in addition to built-in patterns (`pam_miru.so`, `pam_glance.so`, `pam_howdy.so`, `howdy/pam.py`, `pam_face*.so`, `pam_hello.so`). |
@@ -68,7 +68,7 @@ If a face-unlock PAM module is placed ahead of `pam_unix.so` in `/etc/pam.d/omar
 - **Engine-agnostic PAM signaling:** any non-error PAM info message emitted before the password prompt starts the scanning animation immediately; silent modules that emit no info text enter the scanning state automatically if PAM stays busy for `120ms`.
 - **Clean scanning UI:** while evaluating, the wallpaper blurs softly and only the circular avatar floats gently into place with a tapered white light shimmer orbiting its rim (no `"Checking..."` box or password field cluttering the screen). Typing at any time brings up the password field immediately.
 - **Validation & fallback:** on recognition, the outline snaps to a full solid white circle with a soft expanding ripple before unlocking. On a miss or timeout, the password field fades in underneath without counting as a failed password attempt.
-- **Triggering & preview:** scans auto-start on lock and on wake from blank/sleep (`faceAutoStart: true`), and pressing Enter on an empty field or clicking the avatar triggers a fresh scan. Preview the animation without locking via `omarchy-shell lock previewFace scanning` / `success` / `failure` / `hidePreview`.
+- **Triggering & preview:** scans auto-start when leaving the ambient screen (`faceAutoStart: true`) and on lid open / resume (`faceAutoStartOnLidOpen: true`), while manual locking stays in ambient mode until you return; pressing Enter on an empty field or clicking the avatar also triggers a fresh scan. Preview the animation without locking via `omarchy-shell lock previewFace scanning` / `success` / `failure` / `hidePreview`.
 - **Zero overhead when unused:** without a face module in `/etc/pam.d/omarchy-lock-password` (or with `"faceUnlock": false`), no auto-scan runs and no ring is rendered.
 
 ### Weather and network access
