@@ -2,6 +2,7 @@
 // in /etc/pam.d/omarchy-lock-password (Glance, Howdy, pam_face*, or custom).
 
 var SILENT_SCAN_DELAY_MS = 120
+var INSTANT_SKIP_MS = 80
 
 var KNOWN_PAM_PATTERNS = [
   /pam_miru\.so\b/i,
@@ -58,11 +59,20 @@ function isFaceInfoMessage(message, responseRequired, isError) {
   return String(message || "").trim().length > 0
 }
 
+// A PAM face module that emits an info banner and immediately falls through to
+// pam_unix (e.g. paused, disabled, not enrolled, or daemon offline) should drop
+// straight to the password prompt instead of flashing a red failure ring.
+function isInstantSkip(elapsedMs) {
+  return elapsedMs >= 0 && elapsedMs < INSTANT_SKIP_MS
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     SILENT_SCAN_DELAY_MS: SILENT_SCAN_DELAY_MS,
+    INSTANT_SKIP_MS: INSTANT_SKIP_MS,
     KNOWN_PAM_PATTERNS: KNOWN_PAM_PATTERNS,
     detectPamFaceModule: detectPamFaceModule,
-    isFaceInfoMessage: isFaceInfoMessage
+    isFaceInfoMessage: isFaceInfoMessage,
+    isInstantSkip: isInstantSkip
   }
 }

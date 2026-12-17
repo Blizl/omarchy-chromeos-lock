@@ -271,6 +271,11 @@ Item {
     faceUnlockTimer.stop()
     faceSuccessTimer.stop()
     if (faceState !== "scanning") return
+    if (pendingPassword.length > 0
+        || FaceUnlockModel.isInstantSkip(Date.now() - faceScanStartedAt)) {
+      faceState = "hidden"
+      return
+    }
     faceState = "failure"
     faceHideTimer.restart()
   }
@@ -318,6 +323,7 @@ Item {
 
   function handlePamMessage() {
     if (root.faceUnlockAvailable
+        && pendingPassword.length === 0
         && FaceUnlockModel.isFaceInfoMessage(passwordPam.message, passwordPam.responseRequired, passwordPam.messageIsError)) {
       beginFaceScan()
     } else if (passwordPam.responseRequired) {
