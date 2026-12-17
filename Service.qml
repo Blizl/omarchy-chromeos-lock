@@ -423,7 +423,14 @@ Item {
     if (root.faceUnlockAvailable
         && pendingPassword.length === 0
         && FaceUnlockModel.isFaceInfoMessage(passwordPam.message, passwordPam.responseRequired, passwordPam.messageIsError)) {
-      beginFaceScan()
+      // pam_miru.so emits its info banner before querying mirud, so a paused,
+      // skipped, lid-closed, or offline daemon immediately falls through to the
+      // password prompt. Wait for mirud's authoritative ui.sock "scanning" event
+      // (or the silent-scan delay if ui.sock is disconnected) so instant skips
+      // never enter scanning or flash a red failure ring.
+      if (!FaceUnlockModel.isFaceUnlockInfoMessage(passwordPam.message, passwordPam.responseRequired, passwordPam.messageIsError)) {
+        beginFaceScan()
+      }
     } else if (passwordPam.responseRequired) {
       faceScanMissed()
       facePasswordPrompt = true
