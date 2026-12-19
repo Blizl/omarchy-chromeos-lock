@@ -136,7 +136,6 @@ Item {
 
   signal submitPassword(string password)
   signal faceScanRequested()
-  signal facePrewarmRequested(string reason)
   signal ambientLeft()
   signal passwordTextEdited(string password)
   signal clearFailureRequested()
@@ -159,12 +158,9 @@ Item {
       pointerStartY = y
       return
     }
-    // With activateOnAnyInput off, movement keeps an open view open and
-    // silently prewarms the face camera in ambient so Enter unlocks fast.
-    if (Math.abs(x - pointerStartX) + Math.abs(y - pointerStartY) > 6) {
-      if (activateOnAnyInput || podShown) noteActivity()
-      else if (activityArmed) root.facePrewarmRequested("pointer_wake")
-    }
+    // With activateOnAnyInput off, movement only keeps an open view open.
+    if ((activateOnAnyInput || podShown)
+        && Math.abs(x - pointerStartX) + Math.abs(y - pointerStartY) > 6) noteActivity()
   }
 
   function noteActivity() {
@@ -1184,10 +1180,8 @@ Item {
               if (root.activateOnAnyInput || root.podShown
                   || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
                 root.noteActivity()
-              else {
+              else
                 root.wakeRequested()
-                if (root.activityArmed) root.facePrewarmRequested("key_wake")
-              }
               if (event.isAutoRepeat && root.dropsAutoRepeat(event.key)) {
                 event.accepted = true
                 return
