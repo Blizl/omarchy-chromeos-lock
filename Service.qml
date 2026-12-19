@@ -989,6 +989,7 @@ Item {
         onPasswordTextEdited: function(password) { root.enteredPassword = password }
         onSubmitPassword: function(password) { root.submitPassword(password) }
         onAmbientLeft: root.handleAmbientLeft()
+        onFacePrewarmRequested: function(reason) { root.requestFacePrewarm(reason) }
         onFaceScanRequested: {
           root.faceLastFailureAtMs = 0
           root.runWake()
