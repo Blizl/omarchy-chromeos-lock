@@ -28,6 +28,7 @@ Item {
   property bool authenticatingPassword: false
   property string faceState: "hidden"
   property string faceDetail: ""
+  property string faceLockoutMessage: ""
   property bool faceScanStarting: false
   property bool faceUnlockAvailable: false
   property bool facePasswordPrompt: false
@@ -52,9 +53,8 @@ Item {
   Commons.Translations { id: strings; directory: Qt.resolvedUrl("i18n") }
 
   readonly property string placeholderText: Commons.I18n.t("lock.enterPassword")
-  readonly property string displayName: userName && userName.length > 0
-    ? userName.charAt(0).toUpperCase() + userName.slice(1)
-    : "User"
+  // Local edit: show full name instead of capitalized login name (userName still drives PAM).
+  readonly property string displayName: "Victor Liang"
   readonly property string homeDir: Quickshell.env("HOME") || ""
   readonly property string facePath: homeDir + "/.face"
   readonly property var uiLocale: Qt.locale(Commons.I18n.formatLocale)
@@ -1280,7 +1280,9 @@ Item {
           visible: text.length > 0
           text: root.errorState
             ? root.failureMessage
-            : ((root.fingerprintConfigured && root.fingerprintUnavailable) ? Commons.I18n.t("lock.fingerprintUnavailable") : "")
+            : (root.faceLockoutMessage.length > 0
+              ? root.faceLockoutMessage
+              : ((root.fingerprintConfigured && root.fingerprintUnavailable) ? Commons.I18n.t("lock.fingerprintUnavailable") : ""))
           // White with a soft shadow stays readable on any wallpaper.
           color: "white"
           font.family: Style.font.family

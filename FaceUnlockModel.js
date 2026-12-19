@@ -88,6 +88,20 @@ function faceDetailCaption(detail) {
   return ""
 }
 
+function parseFaceLockoutSeconds(detail) {
+  var m = String(detail || "").match(/^locked_out:(\d+)$/)
+  if (!m) return 0
+  var secs = parseInt(m[1], 10)
+  return isFinite(secs) && secs > 0 ? secs : 0
+}
+
+function faceLockoutCaption(remainingSecs) {
+  var secs = Math.max(0, Math.floor(Number(remainingSecs) || 0))
+  if (secs <= 0) return ""
+  var timeLabel = secs >= 60 ? (Math.ceil(secs / 60) + "m") : (secs + "s")
+  return "Face unlock locked (" + timeLabel + " left) \u2014 enter password"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     SILENT_SCAN_DELAY_MS: SILENT_SCAN_DELAY_MS,
@@ -97,6 +111,8 @@ if (typeof module !== "undefined") {
     isFaceInfoMessage: isFaceInfoMessage,
     isFaceUnlockInfoMessage: isFaceUnlockInfoMessage,
     parseUiEvent: parseUiEvent,
-    faceDetailCaption: faceDetailCaption
+    faceDetailCaption: faceDetailCaption,
+    parseFaceLockoutSeconds: parseFaceLockoutSeconds,
+    faceLockoutCaption: faceLockoutCaption
   }
 }

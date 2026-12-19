@@ -82,6 +82,10 @@ Item {
   property string faceState: "hidden"
   property string faceDetail: ""
   property string pendingFaceDetail: ""
+  property int faceLockoutRemainingSec: 0
+  readonly property string faceLockoutMessage: faceLockoutRemainingSec > 0
+    ? FaceUnlockModel.faceLockoutCaption(faceLockoutRemainingSec)
+    : ""
   property bool faceScanStarting: false
   property bool facePasswordPrompt: false
   property bool faceUnlockPending: false
@@ -332,11 +336,19 @@ Item {
     faceDetailDelayTimer.restart()
   }
 
+  function setFaceLockoutSeconds(secs) {
+    var s = Math.max(0, Math.floor(Number(secs) || 0))
+    faceLockoutRemainingSec = s
+    if (s > 0) faceLockoutTimer.restart()
+    else faceLockoutTimer.stop()
+  }
+
   function handleFaceUiLine(rawLine) {
     var msg = FaceUnlockModel.parseUiEvent(rawLine)
     if (!msg) return
     if (msg.event === "state") {
       if (msg.state === "scanning") {
+        setFaceLockoutSeconds(0)
         var nextDetail = msg.detail ? String(msg.detail) : ""
         if (lockRequested && passwordPam.active && !passwordPam.responseRequired && pendingPassword.length === 0) {
           beginFaceScan()
@@ -347,6 +359,12 @@ Item {
       } else if (msg.state === "idle" || msg.state === "unlocked" || msg.state === "failed") {
         setFaceDetailDebounced("")
         activeFlashChallenge = null
+        if (msg.state === "unlocked") {
+          setFaceLockoutSeconds(0)
+        } else if (msg.state === "failed") {
+          var lockSecs = FaceUnlockModel.parseFaceLockoutSeconds(msg.detail)
+          if (lockSecs > 0) setFaceLockoutSeconds(lockSecs)
+        }
       }
     } else if (msg.event === "flash_challenge") {
       if (!currentlyLocked() || !sessionLock.secure) return
@@ -954,6 +972,7 @@ Item {
         passwordText: root.enteredPassword
         faceState: root.faceState
         faceDetail: root.faceDetail
+        faceLockoutMessage: root.faceLockoutMessage
         faceScanStarting: root.faceScanStarting
         faceUnlockAvailable: root.faceUnlockAvailable
         facePasswordPrompt: root.facePasswordPrompt
@@ -1018,6 +1037,7 @@ Item {
       passwordText: ""
       faceState: root.faceState
       faceDetail: root.faceDetail
+      faceLockoutMessage: root.faceLockoutMessage
       faceUnlockAvailable: root.faceUnlockAvailable || root.faceState !== "hidden"
       facePasswordPrompt: root.facePasswordPrompt
       faceDropStyle: root.faceDropStyle
@@ -1077,6 +1097,20 @@ Item {
     interval: 1000
     repeat: false
     onTriggered: if (root.faceState === "failure") root.faceState = "hidden"
+  }
+
+  Timer {
+    id: faceLockoutTimer
+    interval: 1000
+    repeat: true
+    onTriggered: {
+      if (root.faceLockoutRemainingSec > 1) {
+        root.faceLockoutRemainingSec -= 1
+      } else {
+        root.faceLockoutRemainingSec = 0
+        stop()
+      }
+    }
   }
 
   Timer {
