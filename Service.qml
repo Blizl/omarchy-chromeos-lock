@@ -542,32 +542,22 @@ Item {
     idleBlankTimer.restart()
   }
 
-  function requestFacePrewarm(reason) {
-    if (!lockRequested || !faceUnlockAvailable) return
-    if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending) return
-    if (faceState !== "hidden" || faceLockoutRemainingSec > 0 || faceInFailureCooldown()) return
-    var nowPrewarm = Date.now()
-    if (nowPrewarm - faceLastPrewarmAtMs < 500) return
-    faceLastPrewarmAtMs = nowPrewarm
-    sendFaceUiCommand("prewarm", { reason: reason || "wake" })
-  }
-
   function handleAmbientLeft() {
-    if (!lockRequested || !sessionLock.secure || !faceUnlockAvailable) return
+    if (!lockRequested || !sessionLock.secure || !faceUnlockAvailable || !faceAutoStart) return
     if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending) return
     if (faceState !== "hidden" || faceInFailureCooldown()) return
     logEvent("ambient-left")
-    if (faceAutoStart) {
-      startFaceScan()
-    } else {
-      requestFacePrewarm("ambient_left")
-    }
+    startFaceScan()
   }
 
   function triggerLidOpenFaceScan() {
     if (!lockRequested || !faceUnlockAvailable || !faceAutoStartOnLidOpen) return
     if (enteredPassword.length > 0 || authenticatingPassword || faceUnlockPending || faceInFailureCooldown()) return
-    requestFacePrewarm("lid_open")
+    var nowPrewarm = Date.now()
+    if (nowPrewarm - faceLastPrewarmAtMs >= 500) {
+      faceLastPrewarmAtMs = nowPrewarm
+      sendFaceUiCommand("prewarm", { reason: "lid_open" })
+    }
     faceLidAutoStartTimer.restart()
   }
 
@@ -583,10 +573,14 @@ Item {
     if (!wakeProcess.running) wakeProcess.running = true
     if (lockRequested) {
       armBlankTimer(delayMs)
-      // Prewarm when waking from a blanked display (even when faceAutoStart is
-      // off on manual lock) so the webcam stream is already warm when Enter is pressed.
-      if (faceUnlockAvailable && wasBlanked) {
-        requestFacePrewarm("display_wake")
+      // Only prewarm from runWake when waking from a blanked display and any
+      // input will leave ambient — never on lock, stray mouse bumps, or typing.
+      if (faceUnlockAvailable && faceAutoStart && activateOnAnyInput && wasBlanked) {
+        var nowPrewarm = Date.now()
+        if (nowPrewarm - faceLastPrewarmAtMs >= 500) {
+          faceLastPrewarmAtMs = nowPrewarm
+          sendFaceUiCommand("prewarm", { reason: "lid_open" })
+        }
       }
     }
     resumeFingerprint()
